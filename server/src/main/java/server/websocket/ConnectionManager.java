@@ -38,7 +38,7 @@ public class ConnectionManager {
         }
     }
 
-    public void broadcast(int gameID, Connection excludeConnection, ServerMessage m) throws IOException {
+    public void broadcast(int gameID, Connection excludeConnection, ServerMessage m)  {
         Map<Connection, String> connections = games.get(gameID);
         if(connections == null){
             return;
