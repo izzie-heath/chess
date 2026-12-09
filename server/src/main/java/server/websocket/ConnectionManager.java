@@ -27,9 +27,14 @@ public class ConnectionManager {
         }
     }
 
-    public void send(Connection c, ServerMessage m) throws IOException {
-        if(c.isOpen()){
+    public void send(Connection c, ServerMessage m) {
+        if(!c.isOpen()){
+            return;
+        }
+        try{
             c.send(gson.toJson(m));
+        } catch(IOException e){
+            System.out.println("Failed to send message: " + e.getMessage());
         }
     }
 

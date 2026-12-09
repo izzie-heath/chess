@@ -31,7 +31,7 @@ public class WebSocketHandler implements WsConnectHandler, WsMessageHandler, WsC
     }
 
     @Override
-    public void handleMessage(WsMessageContext ctx){
+    public void handleMessage(WsMessageContext ctx) throws IOException {
         Connection c = new SessionConnection(ctx.session);
         try{
             UserGameCommand command = gson.fromJson(ctx.message(), UserGameCommand.class);
@@ -44,7 +44,7 @@ public class WebSocketHandler implements WsConnectHandler, WsMessageHandler, WsC
             switch(command.getCommandType()){
                 case CONNECT -> connect(c, authData.username(), gameData);
             }
-        } catch (DataAccessException | IOException e) {
+        } catch (DataAccessException e) {
             throw new RuntimeException(e);
         }
     }
@@ -54,10 +54,11 @@ public class WebSocketHandler implements WsConnectHandler, WsMessageHandler, WsC
 
     private void connect(Connection c, String username, GameData gameData) throws IOException{
         connections.add(gameData.gameID(), c, username);
+        connections.send(c, new LoadGameMessage((gameData.game())));
         String role;
-        if(gameData.whiteUsername().equals(username)){
+        if(username.equals(gameData.whiteUsername())){
             role = "WHITE";
-        } else if(gameData.blackUsername().equals(username)){
+        } else if(username.equals(gameData.blackUsername())){
             role = "BLACK";
         } else{
             role = "OBSERVER";

@@ -8,6 +8,7 @@ import io.javalin.*;
 import service.ClearService;
 import service.GameService;
 import service.UserService;
+import server.websocket.WebSocketHandler;
 
 public class Server {
 
@@ -46,6 +47,13 @@ public class Server {
 
         JoinGameHandler joinGameHandler = new JoinGameHandler(gameService);
         javalin.put("/game", joinGameHandler::handle);
+
+        WebSocketHandler webSocketHandler = new WebSocketHandler(data);
+        javalin.ws("/ws", ws -> {
+            ws.onConnect(webSocketHandler);
+            ws.onMessage(webSocketHandler);
+            ws.onClose(webSocketHandler);
+        });
     }
 
     public int run(int desiredPort) {
