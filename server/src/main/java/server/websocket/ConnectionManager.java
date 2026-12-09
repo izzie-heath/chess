@@ -39,7 +39,7 @@ public class ConnectionManager {
             return;
         } else {
             for(Connection c : connections.keySet()){
-                if(!connections.equals(excludeConnection)){
+                if(!c.equals(excludeConnection)){
                     send(c, m);
                 }
             }
