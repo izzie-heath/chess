@@ -6,6 +6,7 @@ import client.ServerMessageObserver;
 import model.GameData;
 import client.ResponseException;
 import client.ServerFacade;
+import org.jetbrains.annotations.NotNull;
 import register.RegisterResult;
 import chess.listgames.ListGamesResult;
 import login.LoginResult;
@@ -27,9 +28,9 @@ public class ChessClient implements ServerMessageObserver{
     private int currentGameID;
     private ChessGame.TeamColor playerColor;   // null when observing
 
-    public ChessClient(int port, String serverUrl) throws ResponseException{
+    public ChessClient(int port) throws ResponseException{
         server = new ServerFacade(port);
-        this.serverUrl = "https://localhost" + port;
+        this.serverUrl = "http://localhost:" + port;
     }
 
     public void run(){
@@ -51,17 +52,25 @@ public class ChessClient implements ServerMessageObserver{
         String[] tokens = input.toLowerCase().split(" ");
         String cmd = tokens[0].toLowerCase();
         String[] params = Arrays.copyOfRange(tokens, 1, tokens.length);
-        return switch (cmd){
-            case "quit" -> "quit";
-            case "login" -> login(params);
-            case "register" -> register(params);
-            case "logout" -> logout();
-            case "create" -> create(params);
-            case "list" -> list();
-            case "play" -> play(params);
-            case "observe" -> observe(params);
-            default -> help();
-        };
+        if(state == State.GAMEPLAY){
+            return switch(cmd){
+                case "redraw" -> drawCurrentBoard();
+                case "leave" -> leaveGame();
+                default -> help();
+            };
+        } else{
+            return switch (cmd){
+                case "quit" -> "quit";
+                case "login" -> login(params);
+                case "register" -> register(params);
+                case "logout" -> logout();
+                case "create" -> create(params);
+                case "list" -> list();
+                case "play", "join" -> play(params);
+                case "observe" -> observe(params);
+                default -> help();
+            };
+        }
     }
 
     public String help() {
@@ -72,7 +81,7 @@ public class ChessClient implements ServerMessageObserver{
                    quit - playing chess
                    help - with possible commands
                    """;
-        } else {
+        } else if(state == State.SIGNEDIN) {
             return """
                    create <NAME> - a game
                    list - games
@@ -80,6 +89,15 @@ public class ChessClient implements ServerMessageObserver{
                    observe <ID> a game
                    logout - when you are done
                    quit - playing chess
+                   help - with possible commands
+                   """;
+        } else{
+            return """
+                   redraw - redraw the chess board
+                   leave - leave the game
+                   move <FROM> <TO> - make a move, like 'move e2 e4'
+                   resign - forfeit the game
+                   highlight <SQUARE> - show the legal moves for a piece
                    help - with possible commands
                    """;
         }
@@ -189,12 +207,11 @@ public class ChessClient implements ServerMessageObserver{
         GameData game = gameList.get(Integer.parseInt(params[0]) - 1);
         try {
             server.joinGame(authToken, game.gameID(), params[1].toUpperCase());
-            ChessBoard board = new ChessBoard();
-            board.resetBoard();
-            return BoardDrawer.draw(board, ChessGame.TeamColor.valueOf(params[1].toUpperCase()));
         } catch(ResponseException e) {
             return "Play game failed: " + e.getMessage() + "\n";
         }
+        playerColor = ChessGame.TeamColor.valueOf(params[1].toUpperCase());
+        return enterWebsocketGame(game, params[1].toUpperCase());
     }
 
     private String observe(String[] params) {
@@ -214,9 +231,24 @@ public class ChessClient implements ServerMessageObserver{
             return "Error: That game does not exist.\n";
         }
         GameData game = gameList.get(gameNumber - 1);
-        ChessBoard board = new ChessBoard();
-        board.resetBoard();
-        return BoardDrawer.draw(board, ChessGame.TeamColor.WHITE);
+        playerColor = null;
+        return enterWebsocketGame(game, null);
+    }
+
+    private String enterWebsocketGame(GameData game, String color) {
+        try{
+            ws = new WebSocketFacade(serverUrl, this);
+            ws.connect(authToken, game.gameID());
+            currentGameID = game.gameID();
+            state = State.GAMEPLAY;
+            if(playerColor == null){
+                return "Joined " + game.gameName() + " as an observer!";
+            } else{
+                return "Joined " + game.gameName() + " as " + color + "!";
+            }
+        } catch(ResponseException e){
+            return "Error: " + e.getMessage();
+        }
     }
 
     @Override
@@ -240,5 +272,18 @@ public class ChessClient implements ServerMessageObserver{
             role = playerColor;
         }
         return BoardDrawer.draw(currentGame.getBoard(), role);
+    }
+
+    private String leaveGame(){
+        try{
+            ws.leave(authToken, currentGameID);
+        } catch(ResponseException e){
+            return "Error: Can't leave the game\n";
+        }
+        ws = null;
+        currentGame = null;
+        playerColor = null;
+        state = State.SIGNEDIN;
+        return "You left the game.\n";
     }
 }
