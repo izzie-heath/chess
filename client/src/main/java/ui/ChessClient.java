@@ -1,7 +1,6 @@
 package ui;
 
-import chess.ChessBoard;
-import chess.ChessGame;
+import chess.*;
 import client.ServerMessageObserver;
 import model.GameData;
 import client.ResponseException;
@@ -285,5 +284,55 @@ public class ChessClient implements ServerMessageObserver{
         playerColor = null;
         state = State.SIGNEDIN;
         return "You left the game.\n";
+    }
+
+    private ChessPosition parseSquare(String square){
+        if(square.length() != 2){
+            return null;
+        }
+        int c = square.charAt(0) - 'a' + 1;
+        int r = square.charAt(1) - '0';
+        if(c < 1 || c > 8 || r < 1 || r > 8){
+            return null;
+        }
+        return new ChessPosition(r,c);
+    }
+
+    private String makeMove(String[] params){
+        if(playerColor == null){
+            return "Error: observers can't make moves\n";
+        }
+        ChessPosition start = parseSquare(params[0]);
+        ChessPosition end = parseSquare(params[1]);
+        if(start == null || end == null){
+            return "Error: squares must be a letter a-h and a number 1-8, like e2.\n";
+        }
+        if (params.length == 2) {
+            try{
+                ws.makeMove(authToken, currentGameID, new ChessMove(start, end, null));
+            } catch(ResponseException e){
+                return "Error: unable to send your move.\n";
+            }
+        } else if(params.length == 3){
+            try{
+                String promotion = params[2].toLowerCase();
+                ChessPiece.PieceType promotionPiece= switch (promotion){
+                    case "q","queen" -> ChessPiece.PieceType.QUEEN;
+                    case "r", "rook" -> ChessPiece.PieceType.ROOK;
+                    case "b", "bishop" -> ChessPiece.PieceType.BISHOP;
+                    case "n", "knight" -> ChessPiece.PieceType.KNIGHT;
+                    default -> null;
+                };
+                if(promotionPiece == null){
+                    return "Error: invalid promotion piece. Use 'queen', 'rook', 'bishop', or 'knight'.";
+                } else{
+                    ws.makeMove(authToken, currentGameID, new ChessMove(start, end, promotionPiece));
+                }
+            } catch(ResponseException e){
+                return "Error: unable to send your move.\n";
+            }
+        } else{
+            return "Error: use move <FROM> <TO> [PROMOTION], like 'move e2 e4'\n";
+        }
     }
 }
