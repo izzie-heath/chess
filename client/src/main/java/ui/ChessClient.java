@@ -2,6 +2,7 @@ package ui;
 
 import chess.ChessBoard;
 import chess.ChessGame;
+import client.ServerMessageObserver;
 import model.GameData;
 import client.ResponseException;
 import client.ServerFacade;
@@ -9,15 +10,26 @@ import register.RegisterResult;
 import chess.listgames.ListGamesResult;
 import login.LoginResult;
 import java.util.*;
+import client.websocket.WebSocketFacade;
+import websocket.messages.ErrorMessage;
+import websocket.messages.LoadGameMessage;
+import websocket.messages.NotificationMessage;
+import websocket.messages.ServerMessage;
 
-public class ChessClient {
+public class ChessClient implements ServerMessageObserver{
     private final ServerFacade server;
     private State state = State.SIGNEDOUT;
     private String authToken = null;
     private List<GameData> gameList = new ArrayList<>();
+    private final String serverUrl;
+    private WebSocketFacade ws;
+    private ChessGame currentGame;
+    private int currentGameID;
+    private ChessGame.TeamColor playerColor;   // null when observing
 
-    public ChessClient(int port) throws ResponseException{
+    public ChessClient(int port, String serverUrl) throws ResponseException{
         server = new ServerFacade(port);
+        this.serverUrl = "https://localhost" + port;
     }
 
     public void run(){
@@ -205,5 +217,28 @@ public class ChessClient {
         ChessBoard board = new ChessBoard();
         board.resetBoard();
         return BoardDrawer.draw(board, ChessGame.TeamColor.WHITE);
+    }
+
+    @Override
+    public void notify(ServerMessage m){
+        switch(m.getServerMessageType()){
+            case LOAD_GAME -> {
+                currentGame = ((LoadGameMessage) m).getGame();
+                System.out.print("\n" + drawCurrentBoard());
+            }
+            case NOTIFICATION -> System.out.println("\n" + ((NotificationMessage) m).getMessage());
+            case ERROR -> System.out.println("\n" + ((ErrorMessage) m).getErrorMessage());
+        }
+        System.out.print("\n[" + state + "] >>> ");
+    }
+
+    private String drawCurrentBoard(){
+        ChessGame.TeamColor role;
+        if(playerColor == null){
+            role = ChessGame.TeamColor.WHITE;
+        } else{
+            role = playerColor;
+        }
+        return BoardDrawer.draw(currentGame.getBoard(), role);
     }
 }
