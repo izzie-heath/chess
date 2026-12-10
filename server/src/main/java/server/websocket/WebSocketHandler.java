@@ -52,6 +52,8 @@ public class WebSocketHandler implements WsConnectHandler, WsMessageHandler, WsC
                     MakeMoveCommand moveCommand = gson.fromJson(ctx.message(), MakeMoveCommand.class);
                     makeMove(c, authData.username(), gameData, moveCommand.getMove());
                 }
+                case LEAVE -> leave(c, authData.username(), gameData);
+                case RESIGN -> resign(c, authData.username(), gameData);
             }
         } catch (DataAccessException e) {
             throw new RuntimeException(e);
@@ -125,7 +127,7 @@ public class WebSocketHandler implements WsConnectHandler, WsMessageHandler, WsC
         if (gameData.game().isInCheckmate(opponentRole)) {
             status = opponentRole.name() + " is in checkmate. " + username + " wins!";
         } else if (gameData.game().isInStalemate(opponentRole)) {
-            status = "Stalemate! The game is a draw.";
+            status = "Stalemate! The game is a tie.";
         } else if (gameData.game().isInCheck(opponentRole)) {
             status = opponentRole.name() + " is in check";
         }
@@ -134,9 +136,34 @@ public class WebSocketHandler implements WsConnectHandler, WsMessageHandler, WsC
         }
     }
 
+    private void leave(Connection c, String username, GameData gameData) throws IOException, DataAccessException {
+        if(getPlayerColor(username, gameData) != null){
+            if(getPlayerColor(username, gameData) == ChessGame.TeamColor.WHITE){
+                data.updateGame(new GameData(gameData.gameID(), null, gameData.blackUsername(), gameData.gameName(), gameData.game()));
+            } else {
+                data.updateGame(new GameData(gameData.gameID(), gameData.whiteUsername(), null, gameData.gameName(), gameData.game()));
+            }
+        }
+        connections.remove(gameData.gameID(), c);
+        connections.broadcast(gameData.gameID(), c, new NotificationMessage(username + " left the game."));
+    }
+
+    private void resign(Connection c, String username, GameData gameData) throws IOException, DataAccessException {
+        if(getPlayerColor(username, gameData) == null){
+            connections.send(c, new ErrorMessage("Error: observers can't resign!"));
+            return;
+        }
+        if(gameData.game().isGameOver()){
+            connections.send(c, new ErrorMessage("Error: the game is over"));
+            return;
+        }
+        gameData.game().setGameOver(true);
+        data.updateGame(gameData);
+        connections.broadcast(gameData.gameID(), null, new NotificationMessage(username + " resigned from the game."));
+    }
+
     private String squareName(ChessPosition position) {
         char column = (char) ('a' + position.getColumn() - 1);
         return "" + column + position.getRow();
     }
-
 }
