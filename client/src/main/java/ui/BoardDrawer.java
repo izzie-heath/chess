@@ -5,10 +5,17 @@ import chess.ChessGame;
 import chess.ChessPiece;
 import chess.ChessPosition;
 
+import java.util.Collection;
+import java.util.List;
+
 import static ui.EscapeSequences.*;
 
 public class BoardDrawer {
     public static String draw(ChessBoard board, ChessGame.TeamColor perspective){
+        return draw(board, perspective, null, List.of());
+    }
+
+    public static String draw(ChessBoard board, ChessGame.TeamColor perspective, ChessPosition selectedSquare, Collection<ChessPosition> targets){
         StringBuilder output = new StringBuilder();
         if(perspective == ChessGame.TeamColor.WHITE){
             String columns = "abcdefgh";
@@ -21,7 +28,7 @@ public class BoardDrawer {
                 output.append(RESET_TEXT_COLOR);
                 output.append(r).append(" ");
                 for(int c=1; c<=8; c++){
-                    buildBoard(board, r, c, output);
+                    buildBoard(board, r, c, output, selectedSquare, targets);
                 }
                 output.append(RESET_BG_COLOR);
                 output.append(RESET_TEXT_COLOR);
@@ -40,7 +47,7 @@ public class BoardDrawer {
                 output.append(RESET_TEXT_COLOR);
                 output.append(r).append(" ");
                 for(int c=8; c>=1; c--){
-                    buildBoard(board, r, c, output);
+                    buildBoard(board, r, c, output, selectedSquare, targets);
                 }
                 output.append(RESET_BG_COLOR);
                 output.append(RESET_TEXT_COLOR);
@@ -53,8 +60,14 @@ public class BoardDrawer {
         return output.toString();
     }
 
-    private static void buildBoard(ChessBoard board, int r, int c, StringBuilder output) {
-        if((r + c) % 2 == 1){
+    private static void buildBoard(ChessBoard board, int r, int c, StringBuilder output,
+                                   ChessPosition selectedSquare, Collection<ChessPosition> targets){
+        ChessPosition position = new ChessPosition(r, c);
+        if(position.equals(selectedSquare)){
+            output.append(SET_BG_COLOR_YELLOW);
+        } else if(targets.contains(position)){
+            output.append(SET_BG_COLOR_DARK_GREEN);
+        } else if((r + c) % 2 == 1){
             output.append(SET_BG_COLOR_MAGENTA);
         } else{
             output.append(SET_BG_COLOR_BLACK);

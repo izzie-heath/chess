@@ -26,7 +26,8 @@ public class ChessClient implements ServerMessageObserver {
     private WebSocketFacade ws;
     private ChessGame currentGame;
     private int currentGameID;
-    private ChessGame.TeamColor playerColor;   // null when observing
+    private ChessGame.TeamColor playerColor;
+    private boolean confirmingResign = false;
 
     public ChessClient(int port) throws ResponseException {
         server = new ServerFacade(port);
@@ -52,11 +53,16 @@ public class ChessClient implements ServerMessageObserver {
         String[] tokens = input.toLowerCase().split(" ");
         String cmd = tokens[0].toLowerCase();
         String[] params = Arrays.copyOfRange(tokens, 1, tokens.length);
+        if(confirmingResign){
+            return confirmingResign(cmd);
+        }
         if (state == State.GAMEPLAY) {
             return switch (cmd) {
                 case "redraw" -> drawCurrentBoard();
                 case "leave" -> leaveGame();
                 case "move" -> makeMove(params);
+                case "resign" -> askResign();
+                case "highlight" -> highlight(params);
                 default -> help();
             };
         } else {
@@ -339,5 +345,50 @@ public class ChessClient implements ServerMessageObserver {
             return "Error: use move <FROM> <TO> [PROMOTION], like 'move e2 e4'\n";
         }
         return "";
+    }
+
+    private String askResign(){
+        if(playerColor == null){
+            return "Error: observers can't resign.\n";
+        }
+        confirmingResign = true;
+        return "Are you sure you want to resign? (yes/no)\n";
+    }
+
+    private String confirmingResign(String answer){
+        confirmingResign = false;
+        if(!answer.equals("yes") && !answer.equals("y")){
+            return "Resign cancelled.\n";
+        }
+        try{
+            ws.resign(authToken, currentGameID);
+            return "";
+        } catch(ResponseException e){
+            return "Error: unable to resign.\n";
+        }
+    }
+
+    private String highlight(String[] params){
+        if(params.length != 1){
+            return "Error: use highlight <SQUARE>, like 'highlight e2.'\n";
+        }
+        ChessPosition square = parseSquare(params[0]);
+        if(square==null){
+            return "Error: squares must be a letter between a-h and a number 1-8.\n";
+        }
+        if(currentGame.getBoard().getPiece(square) == null){
+            return "Error: there's no piece on that square.\n";
+        }
+        List<ChessPosition> targets = new ArrayList<>();
+        for(ChessMove move : currentGame.validMoves(square)){
+            targets.add(move.getEndPosition());
+        }
+        ChessGame.TeamColor perspective;
+        if(playerColor == null){
+            perspective = ChessGame.TeamColor.WHITE;
+        } else{
+            perspective = playerColor;
+        }
+        return BoardDrawer.draw(currentGame.getBoard(), perspective, square, targets);
     }
 }
